@@ -13,10 +13,10 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with: {python-version: "3.13"}
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with: {distribution: temurin, java-version: "21"}
       - name: Set the version
         run: |
@@ -38,9 +38,10 @@ jobs:
         env:
           SIGNING_KEY: ${{ secrets.SIGNING_KEY }}   # password:keystore-in-base64
         run: |
-          export KEYSTORE="$RUNNER_TEMP/galn.keystore" KEYSTORE_PASSWORD="${SIGNING_KEY%%:*}"
+          export KEYSTORE="$RUNNER_TEMP/galn.keystore"
+          KEYSTORE_PASSWORD=$(python tools/read_signing_key.py "$KEYSTORE")
           echo "::add-mask::$KEYSTORE_PASSWORD"
-          printf %s "${SIGNING_KEY#*:}" | tr -d '[:space:]' | base64 -d > "$KEYSTORE"
+          export KEYSTORE_PASSWORD
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.1" "platforms;android-35" > /dev/null
           bash android/build.sh
           rm "$KEYSTORE"
