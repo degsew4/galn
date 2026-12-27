@@ -60,7 +60,7 @@ function loadSettings() {
   const p = prefs();
   teacher.configure({ key, model: p.model || "claude-opus-5-6", research: p.research !== false });
 }
-const needKey = () => { if (!key) fail(503, "כדי להתחיל צריך לחבר את המורה. הוסיפו מפתח בעמוד ההגדרות."); };
+const needKey = () => { if (!key) fail(503, "זה דורש מורה מחובר. אפשר לחבר אותו בהגדרות, או ללמוד שיעורים מוכנים מהקטלוג."); };
 
 // ---------- the shared catalog ----------
 
@@ -89,9 +89,13 @@ async function refreshCatalog() {
   pulledAt = Date.now();
   try { const c = await pull("index.json", validCatalog); if (c.version > catalog.version) catalog = c; } catch (e) { pulledAt = 0; console.info("no catalog update", e.message); }
 }
+function isReady(c, n) {
+  const u = c.catalog_id && catalog.courses.find((k) => k.id === c.catalog_id)?.lessons[n - 1];
+  return !!u?.ready && u.title === c.plan.lessons[n - 1].title;
+}
 async function readyLesson(c, n) {
-  const x = catalog.courses.find((k) => k.id === c.catalog_id), u = x?.lessons[n - 1];
-  if (!u?.ready || u.title !== c.plan.lessons[n - 1].title) return null;
+  if (!isReady(c, n)) return null;
+  const x = catalog.courses.find((k) => k.id === c.catalog_id);
   const path = `lessons/${x.id}/${n}.json`;
   for (const get of [() => fromStore(path), () => packed(`/content/${path}`), () => pull(path, teacher.validLesson)]) {
     try { const l = await get(); if (l && teacher.validLesson(l)) return l; } catch { /* try the next place */ }
@@ -146,7 +150,7 @@ async function courseView(id) {
   const [sessions, results, exams] = await Promise.all([all("sessions"), all("results"), all("exams")]);
   const lessons = c.plan.lessons.map((u, i) => {
     const s = sessions.find((x) => x.course_id === id && x.lesson_no === i + 1);
-    return { ...u, session_id: s?.id, status: s?.status, best_score: s ? best(results, s.id) : null };
+    return { ...u, session_id: s?.id, status: s?.status, best_score: s ? best(results, s.id) : null, ready: isReady(c, i + 1) };
   });
   return { ...c, ...c.plan, lessons, exams: exams.filter((e) => e.course_id === id && e.status !== "failed").sort(newest) };
 }
@@ -384,7 +388,8 @@ function settingsPage({ h, show, field, choices, action, errorLine, toast, confi
   });
   const draw = () => settingsPage({ h, show, field, choices, action, errorLine, toast, confirmBox });
   show("הגדרות", h("div", { class: "narrow" }, h("h1", {}, key ? "הגדרות" : "חיבור המורה"),
-    !key && h("div", {}, h("p", {}, "האפליקציה עובדת עם חשבון ה-AI שלך. את המפתח מזינים פעם אחת."),
+    !key && h("div", {}, h("p", {}, "לא חובה. ", h("a", { href: "#/catalog" }, "השיעורים המוכנים בקטלוג"), " פתוחים גם בלי מפתח, עם המבחנים והכרטיסיות שלהם."),
+      h("p", {}, "מורה מחובר כותב שיעורים וקורסים על כל נושא, עונה על שאלות ובודק מבחנים. הוא עובד עם חשבון ה-AI שלך, ואת המפתח מזינים פעם אחת."),
       h("ol", { class: "steps" }, h("li", {}, "נכנסים ל-", h("a", { href: "https://platform.claude.com/settings/keys" }, "Claude Console"), " ופותחים חשבון."), h("li", {}, "טוענים יתרה קטנה ומגדירים תקרת הוצאה חודשית."), h("li", {}, "יוצרים מפתח (Create Key), מעתיקים ומדביקים כאן."))),
     form,
     h("p", { class: "soft small go" }, "המפתח נשמר מוצפן בטלפון ונשלח רק ל-Anthropic. כל שיעור מחויב בחשבון שלך שם. מנוי של Claude לא כולל שימוש כזה."), key && forget, updates({ h, action }),
@@ -400,7 +405,7 @@ const plainText = (md) => md.replace(/\[&#91;(\d+)&#93;\]\([^)]*\)/g, "[$1]").re
 const chrome = Number(/Chrome\/(\d+)/.exec(navigator.userAgent)?.[1] || 999);
 await recover();
 loadSettings();
-if (!key && !location.hash) history.replaceState(null, "", "#/settings");
+if (!key && !location.hash) history.replaceState(null, "", "#/catalog"); // ready lessons need no key
 refreshCatalog();
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshCatalog(); });
 window.galnLocal = {

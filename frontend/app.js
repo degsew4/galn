@@ -471,15 +471,18 @@ async function catalog(v, id) {
     const found = c.courses.filter((x) => (!seen.field || x.field === seen.field) && (!seen.level || x.level === seen.level)
       && words.every((w) => `${x.title} ${x.description} ${names[x.field]}`.toLowerCase().includes(w)));
     count.textContent = found.length === 1 ? "קורס אחד" : `${found.length} קורסים`;
-    list.replaceChildren(...(found.length ? c.fields.map((f) => [f, found.filter((x) => x.field === f.id)]).filter(([, xs]) => xs.length).map(([f, xs]) => h("section", {}, h("h2", {}, f.name),
-      h("div", { class: "sheet flush go" }, h("ul", { class: "list" }, xs.map((x) => h("li", {}, h("a", { class: "item", href: `#/catalog/${x.id}` },
-        h("span", {}, h("span", { class: "title" }, x.title), h("br"), h("span", { class: "soft small" }, x.description)), h("span", { class: "soft num side" }, LEVELS[x.level], h("br"), `${x.lessons} שיעורים`))))))))
+    const item = (x) => h("li", {}, h("a", { class: "item", href: `#/catalog/${x.id}` },
+      h("span", {}, h("span", { class: "title" }, x.title), h("br"), h("span", { class: "soft small" }, x.description)),
+      h("span", { class: "soft num side" }, LEVELS[x.level], h("br"), `${x.lessons} שיעורים`, x.ready > 0 && [h("br"), h("b", { class: "plus" }, x.ready === 1 ? "אחד מוכן" : `${x.ready} מוכנים`)])));
+    const ready = found.filter((x) => x.ready), all = !seen.field && !seen.level && !words.length;
+    list.replaceChildren(...(all && ready.length ? [h("section", {}, h("h2", {}, "אפשר להתחיל מיד"), h("div", { class: "sheet flush go" }, h("ul", { class: "list" }, ready.map(item))))] : []), ...(found.length ? c.fields.map((f) => [f, found.filter((x) => x.field === f.id)]).filter(([, xs]) => xs.length).map(([f, xs]) => h("section", {}, h("h2", {}, f.name),
+      h("div", { class: "sheet flush go" }, h("ul", { class: "list" }, xs.map(item)))))
       : [h("div", { class: "sheet" }, "אין קורס כזה בקטלוג, אבל אפשר ללמוד כל נושא. ", h("a", { href: "#/", onclick: () => { draft = { topic: seen.q, level: seen.level || "beginner", action: "course" }; } }, "לבנות קורס חדש"))]));
   };
   const select = (name, label, options) => h("div", {}, h("label", { for: name }, label), h("select", { id: name, onchange: (e) => { seen[name] = e.target.value; draw(); } },
     [["", "הכול"], ...options].map(([k, t]) => h("option", { value: k, selected: seen[name] === k }, t))));
   draw();
-  show("קטלוג", h("h1", {}, "קטלוג הקורסים"), h("p", { class: "soft" }, "קורסים מתוכננים מראש בכל תחום ובכל רמה. קורסים חדשים מתווספים לכאן לבד."),
+  show("קטלוג", h("h1", {}, "קטלוג הקורסים"), h("p", { class: "soft" }, "קורסים בכל תחום ובכל רמה. שיעורים מוכנים נפתחים מיד ובחינם."),
     h("div", { class: "filters" }, h("div", {}, h("label", { for: "cq" }, "חיפוש"), h("input", { id: "cq", type: "search", value: seen.q, oninput: (e) => { seen.q = e.target.value; draw(); } })),
       select("field", "תחום", c.fields.map((f) => [f.id, f.name])), select("level", "רמה", Object.entries(LEVELS))), count, list);
 }
@@ -509,6 +512,7 @@ function waiting(v, title, text, again) {
 
 async function course(v, id) {
   const c = await api("GET", `/courses/${encodeURIComponent(id)}`);
+  pricing = await api("GET", "/pricing");
   if (v !== view) return;
   if (c.status === "pending") { waiting(v, c.topic, "המורה בונה את תוכנית הקורס. זה לוקח בערך דקה, ואפשר גם לחזור לכאן אחר כך.", () => course(v, id)); return; }
   if (c.status === "failed") {
@@ -516,7 +520,7 @@ async function course(v, id) {
     show(c.topic, h("div", { class: "narrow" }, h("h1", {}, "הקורס לא נבנה"), h("p", {}, c.problem || "המורה לא הצליח להשלים את התוכנית.", " הנושא נשמר, ואפשר לנסות שוב."), h("a", { class: "btn main", href: "#/" }, "ניסיון נוסף")));
     return;
   }
-  const done = c.lessons.filter((l) => l.status === "done").length, next = c.lessons.findIndex((l) => !l.status) + 1;
+  const done = c.lessons.filter((l) => l.status === "done").length, next = c.lessons.findIndex((l) => !l.status && (l.ready || pricing.teacher_ready)) + 1;
   const err = errorLine();
   const write = (n, cls, text) => {
     const b = h("button", { class: cls }, text);
@@ -526,7 +530,7 @@ async function course(v, id) {
   const units = c.lessons.map((l, i) => h("li", { class: "unit" }, l.status === "done" && h("span", { class: "pen mark", role: "img", "aria-label": "נלמד" }, "✓"),
     h("h3", { dir: "auto" }, `${i + 1}. `, l.session_id ? h("a", { href: `#/lesson/${l.session_id}` }, l.title) : l.title),
     h("p", { class: "soft", dir: "auto" }, l.goal, l.best_score != null && `. ${l.best_score}% במבחן`),
-    l.status === "pending" ? h("p", { class: "soft" }, "בכתיבה") : !l.status && (i + 1 === next ? write(i + 1, "btn main", "התחלת השיעור") : write(i + 1, "link", "דילוג לשיעור הזה"))));
+    l.status === "pending" ? h("p", { class: "soft" }, "בכתיבה") : !l.status && !l.ready && !pricing.teacher_ready ? h("p", { class: "soft" }, "עוד לא נכתב.", local && [" ", h("a", { href: "#/settings" }, "מורה מחובר"), " יכתוב אותו מיד."]) : !l.status && (i + 1 === next ? write(i + 1, "btn main", "התחלת השיעור") : write(i + 1, "link", "דילוג לשיעור הזה"))));
   const del = h("button", { class: "link danger" }, "מחיקת הקורס");
   del.onclick = action(del, err, async () => {
     if (!(await confirmBox("למחוק את הקורס?", "יימחקו כל השיעורים, המבחנים והכרטיסיות שלו. אי אפשר לשחזר.", "מחיקת הקורס"))) return;

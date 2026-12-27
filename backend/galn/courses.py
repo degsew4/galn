@@ -145,6 +145,8 @@ def get_course(cid: str, user: dict = Depends(current_user)):
                           "ORDER BY created_at DESC", (cid,)).fetchall()
     for i, u in enumerate(plan["lessons"], 1):
         s = made.get(i)
+        x = content.course(course["catalog_id"]) if course["catalog_id"] else None
+        u["ready"] = bool(x and i <= len(x.lessons) and x.lessons[i - 1].ready and x.lessons[i - 1].title == u["title"])
         u.update(session_id=s["id"] if s else None, status=s["status"] if s else None, best_score=s["best"] if s else None)
     return {**out, **plan, "exams": [dict(e) for e in exams]}
 

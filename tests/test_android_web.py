@@ -72,6 +72,8 @@ def page():
 
 
 def connect(pg):
+    pg.wait_for_selector("text=אפשר להתחיל מיד")  # the app opens on the catalog, with no demand for a key
+    pg.click("text=הגדרות")
     pg.fill("#f-key", "sk-ant-test")
     pg.click("form button.main")
     pg.wait_for_selector("#topic")
@@ -79,14 +81,18 @@ def connect(pg):
 
 def test_whole_app(page):
     pg = page
-    pg.wait_for_selector("#f-key")  # the first screen is connecting the teacher
+    pg.wait_for_selector("text=אפשר להתחיל מיד")
+    pg.click("text=הגדרות")
+    pg.wait_for_selector("text=לא חובה")
     pg.fail = (401, "invalid x-api-key")
     pg.fill("#f-key", "bad")
     pg.click("form button.main")
     pg.wait_for_selector("text=המפתח לא מתקבל")
     assert pg.evaluate("GalnPhone.getKey()") == ""  # a bad key is not kept
     pg.fail = None
-    connect(pg)
+    pg.fill("#f-key", "sk-ant-test")
+    pg.click("form button.main")
+    pg.wait_for_selector("#topic")
 
     pg.fill("#topic", "מבוא לסטטיסטיקה")
     pg.check("input[value=university]")
@@ -157,7 +163,7 @@ def test_whole_app(page):
 
 def test_catalog_works_without_a_key_and_grows_by_itself(page):
     pg = page
-    pg.wait_for_selector("#f-key")
+    pg.wait_for_selector("text=אפשר להתחיל מיד")
     base = pg.url.split("#")[0]
     pg.goto(base + "#/catalog")
     pg.wait_for_selector("text=56 קורסים")
@@ -170,8 +176,8 @@ def test_catalog_works_without_a_key_and_grows_by_itself(page):
     pg.wait_for_selector("text=שיטת ה-10%")
     assert pg.locator("math").count() > 5 and pg.locator("fieldset.q").count() == 5 and pg.sent == []
     pg.click("text=המשך בקורס")
-    pg.click(".unit button.main")  # lesson 2 is not written yet, so it needs the teacher
-    pg.wait_for_selector("text=צריך לחבר את המורה")
+    pg.wait_for_selector("text=עוד לא נכתב")  # lesson 2 needs the teacher, and says so without a dead button
+    assert pg.locator(".unit button").count() == 0
     pg.goto(base + "#/catalog/math-university")
     pg.click("text=התחלת הקורס")
     pg.click(".unit button.main")
@@ -269,7 +275,7 @@ def test_instructions_match_the_server(page, monkeypatch):
     worker = threading.Thread(target=lambda: asyncio.run(everything()))  # the browser already uses this thread's loop
     worker.start()
     worker.join()
-    page.wait_for_selector("#f-key")  # the app has finished starting
+    page.wait_for_selector("text=אפשר להתחיל מיד")  # the app has finished starting
     page.fail = (400, "stop")
     page.evaluate("""async ([s, plan, open]) => {
       const T = await import("/teacher.js"), on = {text() {}, status() {}}, go = (f) => f().catch(() => {});

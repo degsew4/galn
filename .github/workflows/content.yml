@@ -1,14 +1,12 @@
-# The AI adds courses and writes lessons in advance. Everyone gets them free, with no new app version and no key.
-# With GEMINI_API_KEY (Google's free tier): 10 lessons every day, and 2 new courses every Sunday, for the first two levels only.
-# With ANTHROPIC_API_KEY (paid, the best model, with web sources): 6 lessons and 2 courses, on Sundays only.
+# The AI writes lessons in advance and adds courses. Everyone gets them free, with no new app version and no key.
+# Runs only when someone starts it here (Actions > New content > Run workflow), because it costs money with ANTHROPIC_API_KEY.
+# With only GEMINI_API_KEY (Google's free tier) it writes the first two levels, without web sources.
 name: New content
 on:
-  schedule:
-    - cron: "17 3 * * *"
   workflow_dispatch:
     inputs:
       courses: {description: "How many new courses", default: "0"}
-      lessons: {description: "How many lessons to write in advance", default: "10"}
+      lessons: {description: "How many lessons to write in advance", default: "1"}
       only: {description: "Only this course id, e.g. math-university (empty = any)", default: ""}
 permissions:
   contents: write
@@ -33,11 +31,6 @@ jobs:
           ONLY: ${{ inputs.only }}
         run: |
           if [ -z "$ANTHROPIC_API_KEY$GEMINI_API_KEY" ]; then echo "::warning::Nothing was written: add the GEMINI_API_KEY secret (free) or ANTHROPIC_API_KEY"; exit 0; fi
-          SUNDAY=$([ "$(date +%u)" = 7 ] && echo yes || echo no)
-          if [ -z "$LESSONS" ]; then
-            COURSES=$([ $SUNDAY = yes ] && echo 2 || echo 0)
-            if [ -z "$ANTHROPIC_API_KEY" ]; then LESSONS=10; elif [ $SUNDAY = yes ]; then LESSONS=6; else exit 0; fi
-          fi
           python -u tools/grow_content.py --courses "$COURSES" --lessons "$LESSONS" --only "$ONLY"
       - name: Publish
         if: success() || failure()   # keep what was finished before a problem
