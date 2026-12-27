@@ -96,3 +96,28 @@ def test_grow_content(tmp_path):
     assert n["version"] > c["version"] and len(n["courses"]) == 4  # the second one had the same title, so it was skipped
     assert "not published" in r.stdout and not n["courses"][1]["lessons"][0].get("ready")
     assert n["courses"][2]["lessons"][0]["ready"] and (folder / "lessons" / n["courses"][2]["id"] / "1.json").exists()
+
+
+def test_grow_content_with_the_free_gemini_tier(tmp_path):
+    folder = tmp_path / "content"
+    shutil.copytree(ROOT / "content", folder)
+    c = json.loads((folder / "index.json").read_text())
+    c["courses"] = c["courses"][1:4]
+    c["courses"][1]["lessons"][0]["title"] = "CUT"
+    (folder / "index.json").write_text(json.dumps(c))
+    env = {**os.environ, "CONTENT_DIR": str(folder), "ANTHROPIC_API_KEY": "", "GEMINI_API_KEY": "free-key", "GEMINI_WAIT": "0",
+           "GEMINI_API_BASE": os.environ["ANTHROPIC_BASE_URL"], "GEMINI_MODELS": "first,second"}
+
+    def run(**over):
+        return subprocess.run([sys.executable, str(ROOT / "tools/grow_content.py"), "--courses", "0", "--lessons", "3"],
+                              env={**env, **over}, capture_output=True, text=True, timeout=60)
+    r = run()
+    assert r.returncode == 0, r.stdout + r.stderr
+    n = json.loads((folder / "index.json").read_text())
+    assert [bool(x["lessons"][0].get("ready")) for x in n["courses"]] == [True, False, True]  # a cut answer is not published
+    text = json.loads((folder / "lessons" / n["courses"][0]["id"] / "1.json").read_text())["content"]
+    assert "מחשבה" not in text and "בלי מקורות מהרשת" in text
+    r = run(GEMINI_MODELS="first")
+    assert r.returncode == 0 and "used up" in r.stdout
+    r = run(GEMINI_API_KEY="wrong")
+    assert r.returncode != 0 and "not valid" in r.stderr and "wrong" not in r.stderr

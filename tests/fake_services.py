@@ -107,6 +107,24 @@ async def research(body):
     yield ev({"type": "message_stop"})
 
 
+@app.post("/v1beta/models/{call}")
+async def gemini(call: str, request: Request):
+    """The first model has no quota left, the second one is busy once and then works."""
+    body = await request.json()
+    if request.headers.get("x-goog-api-key") != "free-key":
+        return JSONResponse({"error": {"code": 400, "message": "API key not valid"}}, 400)
+    if call.startswith("first:") or request.query_params:
+        return JSONResponse({"error": {"code": 429, "message": "quota", "details": [{"quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier"}]}}, 429)
+    gemini.calls = getattr(gemini, "calls", 0) + 1
+    if gemini.calls == 1:
+        return JSONResponse({"error": {"code": 503, "message": "busy"}}, 503)
+    sy, user = body["systemInstruction"]["parts"][0]["text"], body["contents"][-1]["parts"][0]["text"]
+    text = json.dumps({"ok": True, "problems": []}) if '"problems":[' in sy else PRACTICE if '"questions"' in sy else LESSON
+    if "CUT" in user:
+        return {"candidates": [{"content": {"parts": [{"text": "חצי"}]}, "finishReason": "MAX_TOKENS"}]}
+    return {"candidates": [{"content": {"role": "model", "parts": [{"text": "מחשבה", "thought": True}, {"text": text}]}, "finishReason": "STOP"}]}
+
+
 @app.post("/v1/checkout/sessions")
 async def create(request: Request):
     f = await request.form()

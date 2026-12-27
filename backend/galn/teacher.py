@@ -111,6 +111,7 @@ class Grading(BaseModel):
 # ---------- talking to the model ----------
 
 _client: anthropic.AsyncAnthropic | None = None
+writer = None  # tools/grow_content.py may put another model here; the site itself always uses Claude
 
 
 def ready() -> bool:
@@ -125,6 +126,10 @@ def client() -> anthropic.AsyncAnthropic:
 
 
 async def _stream(system: str, messages: list[dict]) -> AsyncIterator[str]:
+    if writer:
+        async for text in writer(system, messages):
+            yield text
+        return
     try:
         async with client().messages.stream(model=config.AI_MODEL, max_tokens=32000,
                                             system=system, messages=messages) as s:

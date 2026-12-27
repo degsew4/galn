@@ -1,13 +1,14 @@
-# Once a week the AI teacher adds courses and writes lessons in advance. Everyone gets them, with no new app version.
-# Cost: the numbers below limit how much is written in one run.
+# The AI adds courses and writes lessons in advance. Everyone gets them free, with no new app version and no key.
+# With GEMINI_API_KEY (Google's free tier): 10 lessons every day, and 2 new courses every Sunday.
+# With ANTHROPIC_API_KEY (paid, with web sources): 6 lessons and 2 courses, on Sundays only.
 name: New content
 on:
   schedule:
-    - cron: "17 3 * * 0"
+    - cron: "17 3 * * *"
   workflow_dispatch:
     inputs:
-      courses: {description: "How many new courses", default: "2"}
-      lessons: {description: "How many lessons to write in advance", default: "6"}
+      courses: {description: "How many new courses", default: "0"}
+      lessons: {description: "How many lessons to write in advance", default: "10"}
 permissions:
   contents: write
 concurrency:
@@ -24,12 +25,19 @@ jobs:
       - name: Write
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          COURSES: ${{ inputs.courses || '2' }}
-          LESSONS: ${{ inputs.lessons || '6' }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          COURSES: ${{ inputs.courses }}
+          LESSONS: ${{ inputs.lessons }}
         run: |
-          if [ -z "$ANTHROPIC_API_KEY" ]; then echo "::warning::Nothing was written: add the ANTHROPIC_API_KEY secret"; exit 0; fi
-          python tools/grow_content.py --courses "$COURSES" --lessons "$LESSONS"
+          if [ -z "$ANTHROPIC_API_KEY$GEMINI_API_KEY" ]; then echo "::warning::Nothing was written: add the GEMINI_API_KEY secret (free) or ANTHROPIC_API_KEY"; exit 0; fi
+          SUNDAY=$([ "$(date +%u)" = 7 ] && echo yes || echo no)
+          if [ -z "$LESSONS" ]; then
+            COURSES=$([ $SUNDAY = yes ] && echo 2 || echo 0)
+            if [ -z "$ANTHROPIC_API_KEY" ]; then LESSONS=10; elif [ $SUNDAY = yes ]; then LESSONS=6; else exit 0; fi
+          fi
+          python -u tools/grow_content.py --courses "$COURSES" --lessons "$LESSONS"
       - name: Publish
+        if: success() || failure()   # keep what was finished before a problem
         run: |
           git config user.name "GALN" && git config user.email "actions@users.noreply.github.com"
           git add content

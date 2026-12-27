@@ -1,8 +1,9 @@
 """Grows the shared catalog: adds courses where a field and level have the fewest, and writes lessons in advance.
 
-    ANTHROPIC_API_KEY=... python tools/grow_content.py --courses 2 --lessons 6
+    ANTHROPIC_API_KEY=... python tools/grow_content.py --courses 2 --lessons 6     (Claude, with sources from the web)
+    GEMINI_API_KEY=...    python tools/grow_content.py --courses 0 --lessons 10    (Gemini's free tier, without sources)
 
-Every lesson gets a second, separate check. One that fails it is not published. Run weekly by .github/workflows/content.yml.
+Every lesson gets a second, separate check. One that fails it is not published. Run by .github/workflows/content.yml.
 """
 import argparse
 import asyncio
@@ -17,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 os.environ["UPDATES"] = "off"  # work on the files here, not on a pulled copy
 from galn import content, teacher  # noqa: E402
+import gemini  # noqa: E402
 
 FOLDER = Path(os.environ.get("CONTENT_DIR", ROOT / "content"))
 
@@ -79,7 +81,10 @@ async def main() -> int:
     p.add_argument("--lessons", type=int, default=6)
     a = p.parse_args()
     if not teacher.ready():
-        raise SystemExit("ANTHROPIC_API_KEY is missing")
+        if not os.environ.get("GEMINI_API_KEY", "").strip():
+            raise SystemExit("ANTHROPIC_API_KEY or GEMINI_API_KEY is missing")
+        teacher.writer = gemini.write
+        teacher.config.RESEARCH = False
     cat = content.Catalog.model_validate_json((FOLDER / "index.json").read_text(encoding="utf-8")).check()
     tried = failed = 0
     jobs = [lambda: add_course(cat)] * a.courses + [lambda c=c, n=n: add_lesson(cat, c, n) for c, n in missing(cat)[:a.lessons]]
@@ -90,6 +95,9 @@ async def main() -> int:
         except teacher.TeacherError as e:
             failed += 1
             print(f"skipped: {e}")
+        except gemini.QuotaUsedUp:
+            print("The free requests for today are used up. The next run goes on from here.")
+            return 0
     return 1 if tried and failed == tried else 0
 
 
