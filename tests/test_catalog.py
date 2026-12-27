@@ -121,6 +121,8 @@ def test_grow_content_with_the_free_gemini_tier(tmp_path):
     assert [bool(x["lessons"][0].get("ready")) for x in n["courses"]] == [True, False, True, False]  # a cut answer is not published, and a university course is not touched
     text = json.loads((folder / "lessons" / n["courses"][0]["id"] / "1.json").read_text())["content"]
     assert "מחשבה" not in text and "בלי מקורות מהרשת" in text
+    r = subprocess.run([sys.executable, str(ROOT / "tools/grow_content.py"), "--courses", "0", "--only", "no-such-course"], env=env, capture_output=True, text=True)
+    assert r.returncode == 0 and "added" not in r.stdout
     r = run(GEMINI_MODELS="first")
     assert r.returncode == 0 and "used up" in r.stdout
     r = run(GEMINI_API_KEY="wrong")

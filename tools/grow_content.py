@@ -85,6 +85,7 @@ async def main() -> int:
     p = argparse.ArgumentParser()
     p.add_argument("--courses", type=int, default=2)
     p.add_argument("--lessons", type=int, default=6)
+    p.add_argument("--only", default="", help="write lessons for this course id only")
     a = p.parse_args()
     if not teacher.ready():
         if not os.environ.get("GEMINI_API_KEY", "").strip():
@@ -94,7 +95,7 @@ async def main() -> int:
         LEVELS[:] = ["beginner", "intermediate"]  # deeper material waits for Claude, which also checks sources
     cat = content.Catalog.model_validate_json((FOLDER / "index.json").read_text(encoding="utf-8")).check()
     tried = failed = 0
-    jobs = [lambda: add_course(cat)] * a.courses + [lambda c=c, n=n: add_lesson(cat, c, n) for c, n in missing(cat)[:a.lessons]]
+    jobs = [lambda: add_course(cat)] * a.courses + [lambda c=c, n=n: add_lesson(cat, c, n) for c, n in [w for w in missing(cat) if a.only in ("", w[0].id)][:a.lessons]]
     for job in jobs:
         tried += 1
         try:

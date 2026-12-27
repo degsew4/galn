@@ -9,6 +9,7 @@ on:
     inputs:
       courses: {description: "How many new courses", default: "0"}
       lessons: {description: "How many lessons to write in advance", default: "10"}
+      only: {description: "Only this course id, e.g. math-university (empty = any)", default: ""}
 permissions:
   contents: write
 concurrency:
@@ -29,6 +30,7 @@ jobs:
           AI_MODEL: claude-opus-5-6
           COURSES: ${{ inputs.courses }}
           LESSONS: ${{ inputs.lessons }}
+          ONLY: ${{ inputs.only }}
         run: |
           if [ -z "$ANTHROPIC_API_KEY$GEMINI_API_KEY" ]; then echo "::warning::Nothing was written: add the GEMINI_API_KEY secret (free) or ANTHROPIC_API_KEY"; exit 0; fi
           SUNDAY=$([ "$(date +%u)" = 7 ] && echo yes || echo no)
@@ -36,7 +38,7 @@ jobs:
             COURSES=$([ $SUNDAY = yes ] && echo 2 || echo 0)
             if [ -z "$ANTHROPIC_API_KEY" ]; then LESSONS=10; elif [ $SUNDAY = yes ]; then LESSONS=6; else exit 0; fi
           fi
-          python -u tools/grow_content.py --courses "$COURSES" --lessons "$LESSONS"
+          python -u tools/grow_content.py --courses "$COURSES" --lessons "$LESSONS" --only "$ONLY"
       - name: Publish
         if: success() || failure()   # keep what was finished before a problem
         run: |
