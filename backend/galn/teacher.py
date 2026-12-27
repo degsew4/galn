@@ -351,3 +351,20 @@ async def review(title: str, level: str, text: str) -> Review:
 פתרו מחדש כל חישוב ותרגיל, ובדקו כל שאלה במבחן: שהתשובה שסומנה נכונה ושהיא היחידה הנכונה.
 ok הוא false אם יש טעות עובדתית, חישוב שגוי, תשובה שגויה, הסבר מטעה, הדרכה מסוכנת או טקסט קטוע. אל תפסלו על סגנון.
 problems: תיאור קצר של כל בעיה, או רשימה ריקה. רמה - {LEVELS[level]}""", f"השיעור: {title}\n\n{text}")
+
+
+async def fix(title: str, level: str, text: str, problems: list[str]) -> str:
+    """Correct what the reviewer found. No source may be added that the research did not bring."""
+    system = f"""{BASE}
+
+עורך מדעי מצא בעיות בשיעור. כתבו מחדש את השיעור המלא אחרי שתיקנתם אותן. אם הערה של העורך עצמה שגויה, השאירו את הנכון ונסחו אותו ברור יותר.
+פתרו מחדש כל חישוב שנגעתם בו. שמרו על המבנה, האורך, הקישורים ורשימת המקורות כמו שהם, ואל תוסיפו קישורים.
+החזירו את השיעור בלבד, בלי הקדמה ובלי תיאור התיקונים. רמה - {LEVELS[level]}"""
+    listed = "\n".join(f"- {p}" for p in problems)
+    new = "".join([t async for t in _stream(system, [{"role": "user", "content": f"השיעור: {title}\n\n{text}\n\nהבעיות:\n{listed}"}])]).strip()
+    links = re.compile(r"https?://[^\s)\]>]+")
+    if set(links.findall(new)) - set(links.findall(text)):
+        raise TeacherError("the corrected lesson has a new link")
+    if len(new) < len(text) * 0.6:
+        raise TeacherError("the corrected lesson lost too much")
+    return new

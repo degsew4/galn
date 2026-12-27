@@ -61,6 +61,11 @@ $$E[\bar{X}]=\frac{1}{n}\sum_{i=1}^{n}E[X_i]=\mu$$
 """
 
 
+def verdict(user):
+    bad = "REJECT" in user or ("FIXABLE" in user and "(תוקן)" not in user)
+    return {"ok": not bad, "problems": ["חישוב שגוי בדוגמה"] if bad else []}
+
+
 @app.post("/v1/messages")
 async def messages(request: Request):
     body = await request.json()
@@ -70,7 +75,12 @@ async def messages(request: Request):
     sy = body["system"]
     if body.get("tools"):
         return StreamingResponse(research(body), media_type="text/event-stream")
-    text = json.dumps({"ok": "REJECT" not in user, "problems": []}) if '"problems":[' in sy else PLAN if '"lessons":[' in sy else EXAM if '"multiple":[' in sy else GRADES if '"grades":[' in sy else PRACTICE if '"questions"' in sy else UNI if "הרצאה אוניברסיטאית" in sy else ("תשובה קצרה: כן, כי האור מספק את האנרגיה." if "<lesson" in body["system"] else LESSON)
+    if "עורך מדעי מצא" in sy:
+        body["fixed"] = True
+    text = json.dumps(verdict(user)) if '"problems":[' in sy else PLAN if '"lessons":[' in sy else EXAM if '"multiple":[' in sy else GRADES if '"grades":[' in sy else PRACTICE if '"questions"' in sy else UNI if "הרצאה אוניברסיטאית" in sy else ("תשובה קצרה: כן, כי האור מספק את האנרגיה." if "<lesson" in body["system"] else LESSON)
+
+    if body.get('fixed'):
+        text = user.split('\n\n', 1)[1].rsplit('\n\nהבעיות:', 1)[0] + '\n\n(תוקן)' + (' https://made-up.example' if 'LINK' in user else '')
 
     async def events():
         def ev(d):

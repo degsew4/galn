@@ -58,7 +58,7 @@ let key = "";
 function loadSettings() {
   key = phone.getKey();
   const p = prefs();
-  teacher.configure({ key, model: p.model || "claude-sonnet-5-6", research: p.research !== false });
+  teacher.configure({ key, model: p.model || "claude-opus-5-6", research: p.research !== false });
 }
 const needKey = () => { if (!key) fail(503, "כדי להתחיל צריך לחבר את המורה. הוסיפו מפתח בעמוד ההגדרות."); };
 
@@ -348,7 +348,7 @@ function settingsPage({ h, show, field, choices, action, errorLine, toast, confi
   const p = prefs(), err = errorLine(), save = h("button", { class: "btn main" }, key ? "בדיקה ושמירה" : "חיבור המורה");
   const form = h("form", { class: "sheet" },
     field(key ? "מפתח חדש (ריק כדי להשאיר את הקיים)" : "מפתח API", { name: "key", type: "password", dir: "ltr", autocomplete: "off", autocapitalize: "off", spellcheck: "false", placeholder: "sk-ant-…", required: !key }),
-    h("fieldset", {}, h("legend", {}, "המורה"), choices("model", [["claude-sonnet-5-6", "מהיר וחסכוני"], ["claude-opus-5-6", "מעמיק ויקר יותר"]], p.model || "claude-sonnet-5-6")),
+    h("fieldset", {}, h("legend", {}, "המורה"), choices("model", [["claude-opus-5-6", "הרמה הגבוהה ביותר"], ["claude-sonnet-5-6", "חסכוני, כחצי מחיר"]], p.model || "claude-opus-5-6")),
     h("fieldset", {}, h("legend", {}, "חיפוש מקורות ברשת לפני כל שיעור"), choices("research", [["on", "כן"], ["off", "לא, זול יותר"]], p.research === false ? "off" : "on")),
     h("div", { class: "go" }, save), err);
   form.addEventListener("submit", action(save, err, async () => {

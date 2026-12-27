@@ -3,7 +3,7 @@
     ANTHROPIC_API_KEY=... python tools/grow_content.py --courses 2 --lessons 6     (Claude, with sources from the web)
     GEMINI_API_KEY=...    python tools/grow_content.py --courses 0 --lessons 10    (Gemini's free tier, without sources)
 
-Every lesson gets a second, separate check. One that fails it is not published. Run by .github/workflows/content.yml.
+Every lesson gets a second, separate check. What it finds is corrected and checked again; a lesson that still fails is not published. Run by .github/workflows/content.yml.
 """
 import argparse
 import asyncio
@@ -20,6 +20,7 @@ os.environ["UPDATES"] = "off"  # work on the files here, not on a pulled copy
 from galn import content, teacher  # noqa: E402
 import gemini  # noqa: E402
 
+LEVELS = list(teacher.LEVELS)  # which levels this run may write
 FOLDER = Path(os.environ.get("CONTENT_DIR", ROOT / "content"))
 
 
@@ -31,7 +32,7 @@ def save(cat: content.Catalog) -> None:
 
 async def add_course(cat: content.Catalog) -> None:
     count = Counter((c.field, c.level) for c in cat.courses)
-    field, level = min(((f.id, lv) for f in cat.fields for lv in teacher.LEVELS), key=lambda k: count[k])
+    field, level = min(((f.id, lv) for f in cat.fields for lv in LEVELS), key=lambda k: count[k])
     name = next(f.name for f in cat.fields if f.id == field)
     plan = await teacher.catalog_course(name, level, [c.title for c in cat.courses if c.field == field])
     if plan.title in {c.title for c in cat.courses}:
@@ -50,7 +51,7 @@ def content_id(field: str, level: str, n: int) -> str:
 
 def missing(cat: content.Catalog) -> list[tuple]:
     """First lessons first, so that every course can be opened at once; then the second ones, and so on."""
-    waiting = [(n, i, c) for i, c in enumerate(cat.courses) for n, u in enumerate(c.lessons, 1) if not u.ready]
+    waiting = [(n, i, c) for i, c in enumerate(cat.courses) if c.level in LEVELS for n, u in enumerate(c.lessons, 1) if not u.ready]
     return [(c, n) for n, _, c in sorted(waiting, key=lambda w: w[:2])]
 
 
@@ -60,12 +61,17 @@ async def add_lesson(cat: content.Catalog, c: content.CatalogCourse, n: int) -> 
     async for piece in teacher.lesson("learn", unit.title, c.level, context):
         if isinstance(piece, tuple) and piece[0] == "final":
             text = piece[1]
-    practice = await teacher.practice({"content": text, "level": c.level})
-    lesson = content.ReadyLesson(content=text, **practice.model_dump())
-    check = await teacher.review(unit.title, c.level, lesson.model_dump_json())
-    if not check.ok:
-        print(f"not published: {c.id}/{n} {unit.title}: {'; '.join(check.problems)[:300]}")
-        return False
+    for round_ in range(3):  # as written, then up to two corrections
+        practice = await teacher.practice({"content": text, "level": c.level})
+        lesson = content.ReadyLesson(content=text, **practice.model_dump())
+        check = await teacher.review(unit.title, c.level, lesson.model_dump_json())
+        if check.ok:
+            break
+        print(f"problems in {c.id}/{n} {unit.title}: {'; '.join(check.problems)[:300]}")
+        if round_ == 2:
+            print(f"not published: {c.id}/{n}")
+            return False
+        text = await teacher.fix(unit.title, c.level, text, check.problems)
     path = FOLDER / "lessons" / c.id / f"{n}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(lesson.model_dump(), ensure_ascii=False, indent=1), encoding="utf-8")
@@ -85,6 +91,7 @@ async def main() -> int:
             raise SystemExit("ANTHROPIC_API_KEY or GEMINI_API_KEY is missing")
         teacher.writer = gemini.write
         teacher.config.RESEARCH = False
+        LEVELS[:] = ["beginner", "intermediate"]  # deeper material waits for Claude, which also checks sources
     cat = content.Catalog.model_validate_json((FOLDER / "index.json").read_text(encoding="utf-8")).check()
     tried = failed = 0
     jobs = [lambda: add_course(cat)] * a.courses + [lambda c=c, n=n: add_lesson(cat, c, n) for c, n in missing(cat)[:a.lessons]]

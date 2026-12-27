@@ -1,6 +1,6 @@
 # The AI adds courses and writes lessons in advance. Everyone gets them free, with no new app version and no key.
-# With GEMINI_API_KEY (Google's free tier): 10 lessons every day, and 2 new courses every Sunday.
-# With ANTHROPIC_API_KEY (paid, with web sources): 6 lessons and 2 courses, on Sundays only.
+# With GEMINI_API_KEY (Google's free tier): 10 lessons every day, and 2 new courses every Sunday, for the first two levels only.
+# With ANTHROPIC_API_KEY (paid, the best model, with web sources): 6 lessons and 2 courses, on Sundays only.
 name: New content
 on:
   schedule:
@@ -26,6 +26,7 @@ jobs:
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          AI_MODEL: claude-opus-5-6
           COURSES: ${{ inputs.courses }}
           LESSONS: ${{ inputs.lessons }}
         run: |

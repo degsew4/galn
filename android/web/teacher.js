@@ -27,7 +27,7 @@ const SHARE = `כתבו סיכום קצר לשיתוף: משפט פתיחה שמ
 ושאלה אחת שמזמינה שיחה. עד 180 מילים, בלי האשטגים.`;
 
 export class TeacherError extends Error {}
-const settings = { key: "", model: "claude-sonnet-5-6", research: true };
+const settings = { key: "", model: "claude-opus-5-6", research: true };
 export const configure = (s) => Object.assign(settings, s);
 
 // ---------- talking to the model ----------

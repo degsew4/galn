@@ -34,7 +34,7 @@ ADMIN_EMAIL = _env("ADMIN_EMAIL").lower()
 ADMIN_PASSWORD = _env("ADMIN_PASSWORD")
 
 ANTHROPIC_API_KEY = _env("ANTHROPIC_API_KEY")
-AI_MODEL = _env("AI_MODEL", "claude-sonnet-5-6")
+AI_MODEL = _env("AI_MODEL", "claude-opus-5-6")
 
 RESEARCH = _env("RESEARCH", "on") == "on"  # the teacher searches the web for sources before each lesson
 

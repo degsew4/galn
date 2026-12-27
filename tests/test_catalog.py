@@ -86,23 +86,27 @@ def test_grow_content(tmp_path):
     folder = tmp_path / "content"
     shutil.copytree(ROOT / "content", folder)
     c = json.loads((folder / "index.json").read_text())
-    c["courses"] = c["courses"][:3]
-    c["courses"][1]["lessons"][0]["title"] = "REJECT"
+    c["courses"] = c["courses"][:5]
+    for i, t in (1, "REJECT"), (2, "FIXABLE"), (3, "FIXABLE LINK"):
+        c["courses"][i]["lessons"][0]["title"] = t
     (folder / "index.json").write_text(json.dumps(c))
-    r = subprocess.run([sys.executable, str(ROOT / "tools/grow_content.py"), "--courses", "2", "--lessons", "2"],
+    r = subprocess.run([sys.executable, str(ROOT / "tools/grow_content.py"), "--courses", "2", "--lessons", "4"],
                        env={**os.environ, "CONTENT_DIR": str(folder)}, capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stdout + r.stderr
     n = json.loads((folder / "index.json").read_text())
-    assert n["version"] > c["version"] and len(n["courses"]) == 4  # the second one had the same title, so it was skipped
+    assert n["version"] > c["version"] and len(n["courses"]) == 6  # the second one had the same title, so it was skipped
     assert "not published" in r.stdout and not n["courses"][1]["lessons"][0].get("ready")
-    assert n["courses"][2]["lessons"][0]["ready"] and (folder / "lessons" / n["courses"][2]["id"] / "1.json").exists()
+    fixed = json.loads((folder / "lessons" / n["courses"][2]["id"] / "1.json").read_text())
+    assert n["courses"][2]["lessons"][0]["ready"] and "(תוקן)" in fixed["content"]  # corrected, checked again, published
+    assert not n["courses"][3]["lessons"][0].get("ready") and "new link" in r.stdout  # an invented source is refused
+    assert n["courses"][4]["lessons"][0]["ready"]
 
 
 def test_grow_content_with_the_free_gemini_tier(tmp_path):
     folder = tmp_path / "content"
     shutil.copytree(ROOT / "content", folder)
     c = json.loads((folder / "index.json").read_text())
-    c["courses"] = c["courses"][1:4]
+    c["courses"] = [c["courses"][i] for i in (1, 4, 5, 3)]
     c["courses"][1]["lessons"][0]["title"] = "CUT"
     (folder / "index.json").write_text(json.dumps(c))
     env = {**os.environ, "CONTENT_DIR": str(folder), "ANTHROPIC_API_KEY": "", "GEMINI_API_KEY": "free-key", "GEMINI_WAIT": "0",
@@ -114,7 +118,7 @@ def test_grow_content_with_the_free_gemini_tier(tmp_path):
     r = run()
     assert r.returncode == 0, r.stdout + r.stderr
     n = json.loads((folder / "index.json").read_text())
-    assert [bool(x["lessons"][0].get("ready")) for x in n["courses"]] == [True, False, True]  # a cut answer is not published
+    assert [bool(x["lessons"][0].get("ready")) for x in n["courses"]] == [True, False, True, False]  # a cut answer is not published, and a university course is not touched
     text = json.loads((folder / "lessons" / n["courses"][0]["id"] / "1.json").read_text())["content"]
     assert "מחשבה" not in text and "בלי מקורות מהרשת" in text
     r = run(GEMINI_MODELS="first")
