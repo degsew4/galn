@@ -63,8 +63,9 @@ def page():
 
         ctx.route("https://api.anthropic.com/**", ai)
         ctx.route(SITE + "/**", packed)
+        pg.slow = 0  # milliseconds before GitHub answers
         pg.remote = {}  # what GitHub answers, by path
-        ctx.route("https://raw.githubusercontent.com/**", lambda r: r.fulfill(json=pg.remote[r.request.url.split("/content/")[1]], headers={"access-control-allow-origin": "*"})
+        ctx.route("https://raw.githubusercontent.com/**", lambda r: pg.wait_for_timeout(pg.slow) or r.fulfill(json=pg.remote[r.request.url.split("/content/")[1]], headers={"access-control-allow-origin": "*"})
                   if r.request.url.split("/content/")[1] in pg.remote else r.fulfill(status=404, body=""))
         pg.goto(SITE + "/")
         yield pg
@@ -195,10 +196,11 @@ def test_catalog_works_without_a_key_and_grows_by_itself(page):
     c["courses"].append({**c["courses"][0], "id": "math-beginner-2", "title": "קורס שהגיע לבד"})
     c["courses"][0]["lessons"][1]["ready"] = True
     pg.remote = {"index.json": c, "lessons/math-beginner/2.json": ready}
+    pg.slow = 1500
     pg.reload()
-    pg.wait_for_selector(".unit")
-    pg.wait_for_timeout(500)
-    pg.click(".unit button.main")
+    pg.wait_for_selector("text=עוד לא נכתב")  # drawn before GitHub answered
+    pg.click(".unit button.main")  # and drawn again when the new lesson arrived
+    pg.slow = 0
     pg.wait_for_selector("text=מה הופך הוראות לאלגוריתם")
     pg.goto(base + "#/catalog")
     pg.fill("#cq", "שהגיע לבד")

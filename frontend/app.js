@@ -769,6 +769,13 @@ async function route() {
   if (v === view) { scrollTo(0, 0); if (document.activeElement === document.body) main.focus({ preventScroll: true }); }
 }
 
+// New lessons arrived while the page was open: draw it again, but never under a lesson being written or a person typing.
+addEventListener("galn-catalog", async () => {
+  if (!["catalog", "course"].includes(location.hash.split("/")[1]) || main.querySelector("[aria-busy]") || document.activeElement?.matches("input, select, textarea")) return;
+  const y = scrollY;
+  await route();
+  scrollTo(0, y);
+});
 addEventListener("hashchange", () => { if (location.hash === "#main") return; route(); });
 $("top").previousElementSibling.addEventListener("click", (e) => { e.preventDefault(); main.focus(); });
 

@@ -87,7 +87,7 @@ try { const kept = await fromStore("index.json"); if (kept && validCatalog(kept)
 async function refreshCatalog() {
   if (Date.now() - pulledAt < 6 * 3600e3) return;
   pulledAt = Date.now();
-  try { const c = await pull("index.json", validCatalog); if (c.version > catalog.version) catalog = c; } catch (e) { pulledAt = 0; console.info("no catalog update", e.message); }
+  try { const c = await pull("index.json", validCatalog); if (c.version > catalog.version) { catalog = c; dispatchEvent(new Event("galn-catalog")); } } catch (e) { pulledAt = 0; console.info("no catalog update", e.message); }
 }
 function isReady(c, n) {
   const u = c.catalog_id && catalog.courses.find((k) => k.id === c.catalog_id)?.lessons[n - 1];
