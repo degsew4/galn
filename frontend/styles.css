@@ -183,3 +183,4 @@ summary{cursor:pointer;color:var(--pen);padding:.35rem 0}
 .side{white-space:nowrap;text-align:left}
 .news{background:var(--marker);color:var(--on-marker);padding:.35rem 1.25rem;display:flex;gap:1rem;justify-content:center;align-items:center}.news .link{color:inherit;font-weight:650}
 @media(max-width:760px){.filters{grid-template-columns:1fr 1fr}.filters>:first-child{grid-column:1/-1}.bar nav{gap:.1rem .9rem}}
+@media(max-width:760px){.formula{font-size:1.08em}}

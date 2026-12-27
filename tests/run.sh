@@ -8,6 +8,7 @@ TMP=$(mktemp -d)
 export APP_ENV=development JWT_SECRET=test-only-secret-test-only-secret-1234 ADMIN_EMAIL=admin@galn.app ADMIN_PASSWORD=admin123
 export ANTHROPIC_API_KEY=test ANTHROPIC_BASE_URL=http://localhost:8099 STRIPE_SECRET_KEY=sk_test_x STRIPE_API_BASE=http://localhost:8099
 export STRIPE_WEBHOOK_SECRET=whsec_test REGISTER_LIMIT_PER_HOUR=1000 SITE_DAILY_LIMIT=100000 RESEARCH=on SMTP_HOST= UPDATES=off
+export CONTENT_DIR="$PWD/tests/fixture_content"   # a fixed catalog: the real one grows, and must not break the tests
 export REACT_APP_BACKEND_URL=http://localhost:8098 FREE_URL=http://localhost:8097
 trap 'kill $(jobs -p) 2>/dev/null; rm -rf "$TMP"' EXIT
 python3 -m uvicorn --app-dir tests fake_services:app --port 8099 --log-level warning &

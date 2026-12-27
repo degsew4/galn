@@ -5,9 +5,11 @@ courses reach every site and phone without installing anything.
 """
 import json
 import logging
+import os
 import re
 import threading
 import time
+from pathlib import Path
 
 import httpx
 from pydantic import BaseModel, Field, ValidationError
@@ -16,7 +18,7 @@ from . import config
 from .teacher import Card, LEVELS, Question
 
 log = logging.getLogger("galn")
-BUNDLED = config.ROOT / "content"
+BUNDLED = Path(os.environ.get("CONTENT_DIR", config.ROOT / "content"))
 PULLED = config.DB_PATH.parent / "content"
 ID = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 

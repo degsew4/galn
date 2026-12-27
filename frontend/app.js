@@ -43,9 +43,27 @@ DOMPurify.addHook("afterSanitizeAttributes", (n) => {
 // Formulas are lifted out before Markdown runs, so * and _ inside them stay untouched.
 const MATH = /(```[\s\S]*?(?:```|$)|`[^`\n]*`)|\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)/g;
 const SLOT = /\uE000(\d+)\uE001/;
+// Browsers ignore MathML's old "mathvariant" styles, so \mathbb{R} would look like a plain R. Use the real letters: ℝ, 𝒜, 𝔤.
+const LETTERS = { // the code of A, of a, of 0, and the letters that Unicode keeps elsewhere
+  "double-struck": [0x1d538, 0x1d552, 0x1d7d8, { C: "ℂ", H: "ℍ", N: "ℕ", P: "ℙ", Q: "ℚ", R: "ℝ", Z: "ℤ" }],
+  script: [0x1d49c, 0x1d4b6, 0, { B: "ℬ", E: "ℰ", F: "ℱ", H: "ℋ", I: "ℐ", L: "ℒ", M: "ℳ", R: "ℛ", e: "ℯ", g: "ℊ", o: "ℴ" }],
+  fraktur: [0x1d504, 0x1d51e, 0, { C: "ℭ", H: "ℌ", I: "ℑ", R: "ℜ", Z: "ℨ" }],
+  bold: [0x1d400, 0x1d41a, 0x1d7ce, {}],
+  "bold-italic": [0x1d468, 0x1d482, 0, {}],
+};
+function styleLetters(root) {
+  for (const n of root.querySelectorAll("[mathvariant]")) {
+    const set = LETTERS[n.getAttribute("mathvariant")];
+    if (!set || n.children.length) continue;
+    const [upper, lower, digit, other] = set;
+    n.textContent = [...n.textContent].map((c) => other[c] || (/[A-Z]/.test(c) ? String.fromCodePoint(upper + c.charCodeAt(0) - 65)
+      : /[a-z]/.test(c) ? String.fromCodePoint(lower + c.charCodeAt(0) - 97) : /\d/.test(c) && digit ? String.fromCodePoint(digit + Number(c)) : c)).join("");
+    n.setAttribute("mathvariant", "normal");
+  }
+}
 function formula(tex, block) {
   const el = h(block ? "div" : "span", { class: block ? "formula" : "formula-in", dir: "ltr" });
-  try { window.katex.render(tex, el, { displayMode: block, output: "mathml", throwOnError: true }); } catch { el.textContent = tex; }
+  try { window.katex.render(tex, el, { displayMode: block, output: "mathml", throwOnError: true }); styleLetters(el); } catch { el.textContent = tex; }
   return el;
 }
 function liftMath(text) {
@@ -313,7 +331,7 @@ async function lesson(v, id) {
 
 function drawLesson(s) {
   const body = h("div", { class: "prose", dir: "auto" });
-  renderMarkdown(body, s.content);
+  renderMarkdown(body, s.content.replace(/^\s*# .+\n/, "")); // the title is already above
   show(s.topic, h("article", { class: "sheet page" }, lessonHead(s), body, tools(s), questions(s), s.action === "learn" && practice(s),
     s.course_id && h("div", { class: "part no-print" }, h("a", { class: "btn main", href: `#/course/${s.course_id}` }, "המשך בקורס"))));
 }
@@ -410,7 +428,7 @@ async function sharedLesson(v, id) {
   const s = await api("GET", `/shared/${encodeURIComponent(id)}`);
   if (v !== view) return;
   const body = h("div", { class: "prose", dir: "auto" });
-  renderMarkdown(body, s.content);
+  renderMarkdown(body, s.content.replace(/^\s*# .+\n/, "")); // the title is already above
   show(s.topic, h("article", { class: "sheet page" }, lessonHead(s), body,
     h("div", { class: "part no-print" }, h("p", { class: "soft" }, "השיעור נכתב על ידי מורה AI. כדאי לבדוק עובדות חשובות במקור נוסף."), !me && h("a", { class: "btn main", href: "#/register" }, "ללמוד נושא משלי"))));
 }

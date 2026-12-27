@@ -16,6 +16,7 @@ CHROME = shutil.which("google-chrome") or shutil.which("chromium")
 if not CHROME:
     pytest.skip("Chrome is not installed", allow_module_level=True)
 ROOT = Path(__file__).resolve().parents[1]
+FIXED = ROOT / "tests/fixture_content"
 PHONE = """window.GalnPhone = {getKey: () => localStorage.k || "", setKey: (k) => { localStorage.k = k; return true; }, working: (on) => { (window.work ||= []).push(on); },
   share: (t, x) => { window.shared = x; }, print() {}, updateState: () => JSON.stringify(window.upd || {state: "current", installed: 2, version: 0}), checkUpdate() {}, installUpdate: () => { window.installed = true; }, saveFile: (n, c) => { window.saved = c; }, openFile() {}, takeFile: () => window.saved}"""
 
@@ -30,7 +31,7 @@ def packed(route):
     """Answers like MainActivity.shouldInterceptRequest."""
     path = urlsplit(route.request.url).path
     name = "index.html" if path == "/" else path.lstrip("/")
-    file = next((f for f in (ROOT / "android/web" / name, ROOT / "frontend" / name, ROOT / name) if f.is_file()), None)
+    file = next((f for f in (ROOT / "android/web" / name, ROOT / "frontend" / name, FIXED / name.removeprefix("content/") if name.startswith("content/") else ROOT / name) if f.is_file()), None)
     if not file:
         route.fulfill(status=404, body="")
         return
@@ -171,9 +172,19 @@ def test_catalog_works_without_a_key_and_grows_by_itself(page):
     pg.click("text=המשך בקורס")
     pg.click(".unit button.main")  # lesson 2 is not written yet, so it needs the teacher
     pg.wait_for_selector("text=צריך לחבר את המורה")
+    pg.goto(base + "#/catalog/math-university")
+    pg.click("text=התחלת הקורס")
+    pg.click(".unit button.main")
+    pg.wait_for_selector("#ask")
+    letters = pg.evaluate("[...document.querySelectorAll('.prose math mi')].map((n) => n.textContent)")
+    assert "ℝ" in letters and "ℚ" in letters and "R" not in letters  # blackboard letters, not plain ones
+    assert pg.locator("h1").count() == 1 and pg.locator(".formula math, .formula-in math").count() == pg.locator(".formula, .formula-in").count()
+    pg.goto(base + "#/library")
+    pg.click("text=מתמטיקה לחיי היומיום")
+    pg.wait_for_selector(".unit")
     # a new catalog appears on GitHub
-    c = json.loads((ROOT / "content/index.json").read_text(encoding="utf-8"))
-    ready = json.loads((ROOT / "content/lessons/cs-beginner/1.json").read_text(encoding="utf-8"))
+    c = json.loads((FIXED / "index.json").read_text(encoding="utf-8"))
+    ready = json.loads((FIXED / "lessons/cs-beginner/1.json").read_text(encoding="utf-8"))
     c["version"] += 1
     c["courses"].append({**c["courses"][0], "id": "math-beginner-2", "title": "קורס שהגיע לבד"})
     c["courses"][0]["lessons"][1]["ready"] = True
