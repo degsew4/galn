@@ -15,7 +15,12 @@ def stop(problem: str):
     raise SystemExit(1)
 
 
+START, END = "=====GALN-KEY-START=====", "=====GALN-KEY-END====="  # so that a partial copy is easy to see
 value = "".join(os.environ.get("SIGNING_KEY", "").split()).strip("\ufeff\"'`")
+if (START in value) != (END in value):
+    stop(f"the {'end' if START in value else 'beginning'} was not copied.")
+if START in value:
+    value = value.split(START, 1)[1].split(END, 1)[0]
 if value.startswith("sk-ant-"):
     stop("it holds an AI key (sk-ant-...). That one belongs in ANTHROPIC_API_KEY.")
 password, colon, encoded = value.partition(":")
