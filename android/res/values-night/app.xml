@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="sheet">#1c3a34</color>
+    <color name="pen">#a9d0ff</color>
+    <style name="App" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/sheet</item>
+        <item name="android:statusBarColor">@color/sheet</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:colorAccent">@color/pen</item>
+    </style>
+</resources>

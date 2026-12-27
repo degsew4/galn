@@ -1,0 +1,54 @@
+# Every change to the code is tested, packed and published. Phones and servers pick it up by themselves.
+name: Release
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["content/**", "**.md", ".github/workflows/content.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: release
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: "21"}
+      - name: Set the version
+        run: |
+          echo $((100 + GITHUB_RUN_NUMBER)) > VERSION
+          echo "{\"repo\": \"$GITHUB_REPOSITORY\"}" > repo.json
+      - name: Test
+        run: |
+          pip install -q -r tests/requirements.txt playwright
+          bash tests/run.sh
+      - name: Look for the signing key
+        id: key
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+        run: |
+          if [ -n "$SIGNING_KEY" ]; then echo "found=yes" >> "$GITHUB_OUTPUT"
+          else echo "::warning::Tests passed, but nothing was published: add the SIGNING_KEY secret"; fi
+      - name: Build the Android app
+        if: steps.key.outputs.found == 'yes'
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}   # password:keystore-in-base64
+        run: |
+          export KEYSTORE="$RUNNER_TEMP/galn.keystore" KEYSTORE_PASSWORD="${SIGNING_KEY%%:*}"
+          echo "::add-mask::$KEYSTORE_PASSWORD"
+          printf %s "${SIGNING_KEY#*:}" | tr -d '[:space:]' | base64 -d > "$KEYSTORE"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.1" "platforms;android-35" > /dev/null
+          bash android/build.sh
+          rm "$KEYSTORE"
+      - name: Publish
+        if: steps.key.outputs.found == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir out && cp android/build/GALN.apk out/
+          python tools/make_release.py out
+          gh release create "v1.$(cat VERSION)" out/* --title "GALN 1.$(cat VERSION)" --generate-notes

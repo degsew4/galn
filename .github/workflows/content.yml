@@ -1,0 +1,36 @@
+# Once a week the AI teacher adds courses and writes lessons in advance. Everyone gets them, with no new app version.
+# Cost: the numbers below limit how much is written in one run.
+name: New content
+on:
+  schedule:
+    - cron: "17 3 * * 0"
+  workflow_dispatch:
+    inputs:
+      courses: {description: "How many new courses", default: "2"}
+      lessons: {description: "How many lessons to write in advance", default: "6"}
+permissions:
+  contents: write
+concurrency:
+  group: content
+jobs:
+  grow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - run: pip install -q -r backend/requirements.txt
+      - name: Write
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          COURSES: ${{ inputs.courses || '2' }}
+          LESSONS: ${{ inputs.lessons || '6' }}
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then echo "::warning::Nothing was written: add the ANTHROPIC_API_KEY secret"; exit 0; fi
+          python tools/grow_content.py --courses "$COURSES" --lessons "$LESSONS"
+      - name: Publish
+        run: |
+          git config user.name "GALN" && git config user.email "actions@users.noreply.github.com"
+          git add content
+          git diff --cached --quiet || { git commit -qm "New courses and lessons" && git pull -q --rebase && git push -q; }
