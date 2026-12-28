@@ -1,5 +1,5 @@
-import { marked } from "/vendor/marked.js";
-import DOMPurify from "/vendor/purify.js";
+import { marked } from "./vendor/marked.js";
+import DOMPurify from "./vendor/purify.js";
 
 // ---------- small helpers ----------
 
@@ -216,6 +216,7 @@ function drawTop() {
     me ? h("nav", { "aria-label": "ראשי" }, link("", "שיעור חדש"), link("catalog", "קטלוג"), link("library", "הלימודים שלי"), link("cards", "חזרה"),
       local ? link("settings", "הגדרות") : link("account", "חשבון"), me.role === "admin" && link("admin", "ניהול")) : h("nav", { "aria-label": "ראשי" }, link("catalog", "קטלוג"), link("login", "כניסה"), link("register", "הרשמה")),
     me && pricing.payments && h("a", { class: "balance num", href: "#/credits" }, credits(me.balance))),
+  local?.canInstall() && h("div", { class: "news" }, h("span", {}, "אפשר להתקין את GALN במכשיר הזה."), h("button", { class: "link", onclick: () => local.install() }, "התקנה")),
   local?.update() && h("div", { class: "news" }, h("span", {}, `גרסה 1.${local.update()} מוכנה.`), h("button", { class: "link", onclick: () => local.installUpdate() }, "עדכון עכשיו"))].filter(Boolean));
 }
 addEventListener("galn-update", () => drawTop());
@@ -346,7 +347,7 @@ function tools(s) {
     try { await navigator.clipboard.writeText(url); toast("הקישור הועתק. כל מי שמחזיק בו יכול לקרוא את השיעור."); } catch { prompt("הקישור לשיתוף:", url); }
   });
   stop.onclick = action(stop, null, async () => { await api("DELETE", `/sessions/${s.id}/share-link`); s.share_id = null; draw(); toast("השיתוף הופסק. הקישור כבר לא עובד."); });
-  if (local) { share.textContent = "שיתוף"; stop.hidden = true; share.onclick = () => local.share(s); }
+  if (local) { share.textContent = "שיתוף"; stop.hidden = true; share.onclick = action(share, null, async () => { if ((await local.share(s)) === "copied") toast("השיעור הועתק. אפשר להדביק אותו בכל מקום."); }); }
   const del = h("button", { class: "link danger" }, "מחיקה");
   del.onclick = action(del, null, async () => {
     if (!(await confirmBox("למחוק את השיעור?", "יימחקו גם השאלות, תוצאות המבחן והכרטיסיות שלו. אי אפשר לשחזר.", "מחיקת השיעור"))) return;

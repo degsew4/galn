@@ -1,0 +1,11 @@
+{
+  "id": "./", "start_url": "./", "scope": "./", "display": "standalone",
+  "name": "GALN - ללמוד כל נושא", "short_name": "GALN", "lang": "he", "dir": "rtl",
+  "description": "שיעורים וקורסים בכל נושא ובכל רמה, עם מקורות, מבחנים וכרטיסיות.",
+  "background_color": "#e8eef6", "theme_color": "#ffffff", "categories": ["education"],
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icon-mask.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

@@ -8,7 +8,7 @@ VERSION_CODE=$(tr -d "[:space:]" < ../VERSION); VERSION_NAME=1.$VERSION_CODE
 BT="${BUILD_TOOLS:-$ANDROID_HOME/build-tools/35.0.1}"; JAR="${ANDROID_JAR:-$ANDROID_HOME/platforms/android-35/android.jar}"
 OUT=build; rm -rf $OUT; mkdir -p $OUT/{assets/www,gen,classes,dex}
 cp -r ../frontend/. web/. ../repo.json ../content $OUT/assets/www/
-sed -i 's#src="/app.js"#src="/boot.js"#' $OUT/assets/www/index.html; grep -q boot.js $OUT/assets/www/index.html
+sed -i 's#src="./app.js"#src="./boot.js"#' $OUT/assets/www/index.html; grep -q boot.js $OUT/assets/www/index.html
 "$BT/aapt2" compile --dir res -o $OUT/res.zip
 "$BT/aapt2" link -I "$JAR" --manifest AndroidManifest.xml --java $OUT/gen -A $OUT/assets -o $OUT/base.apk \
   --min-sdk-version 26 --target-sdk-version 35 --version-code $VERSION_CODE --version-name $VERSION_NAME $([ "${1:-}" = debug ] && echo --debug-mode) $OUT/res.zip

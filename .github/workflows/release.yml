@@ -7,6 +7,8 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+  pages: write
+  id-token: write
 concurrency:
   group: release
 jobs:
@@ -53,3 +55,11 @@ jobs:
           mkdir out && cp android/build/GALN.apk out/
           python tools/make_release.py out
           gh release create "v1.$(cat VERSION)" out/* --title "GALN 1.$(cat VERSION)" --generate-notes
+      - name: Build the app for computers and iPhones
+        run: python tools/build_pwa.py site
+      - uses: actions/upload-pages-artifact@v4
+        with: {path: site}
+      - name: Publish it on GitHub Pages
+        id: pages
+        continue-on-error: true   # Pages must be switched on once: Settings > Pages > Source > GitHub Actions
+        uses: actions/deploy-pages@v4

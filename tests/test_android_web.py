@@ -37,7 +37,7 @@ def packed(route):
         return
     body = file.read_bytes()
     if name == "index.html":
-        body = body.replace(b'src="/app.js"', b'src="/boot.js"')
+        body = body.replace(b'src="./app.js"', b'src="./boot.js"')
     route.fulfill(body=body, headers={"content-type": TYPES[file.suffix], "content-security-policy": CSP, "x-content-type-options": "nosniff"})
 
 

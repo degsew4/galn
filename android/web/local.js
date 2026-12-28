@@ -1,5 +1,5 @@
 // Runs GALN on the phone itself: answers the same requests as the server, and keeps everything in this device's storage.
-import * as teacher from "/teacher.js";
+import * as teacher from "./teacher.js";
 
 const phone = window.GalnPhone; // the Android side, see MainActivity.java
 const TABLES = ["sessions", "courses", "exams", "cards", "results"];
@@ -66,13 +66,13 @@ const needKey = () => { if (!key) fail(503, "זה דורש מורה מחובר. 
 
 // A copy is packed in the app. A newer one is pulled from GitHub, so new courses arrive without a new version of the app.
 const packed = async (path) => { const r = await fetch(path); if (!r.ok) throw new Error(path); return r.json(); };
-const REMOTE = `https://raw.githubusercontent.com/${(await packed("/repo.json")).repo}/main/content`;
+const REMOTE = `https://raw.githubusercontent.com/${(await packed("./repo.json")).repo}/main/content`;
 const text = (x) => typeof x === "string" && x.trim() !== "", ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const validCatalog = (c) => Number.isInteger(c?.version) && Array.isArray(c.fields) && c.fields.every((f) => text(f.id) && text(f.name)) && Array.isArray(c.courses)
   && new Set(c.courses.map((x) => x.id)).size === c.courses.length
   && c.courses.every((x) => ID.test(x.id) && c.fields.some((f) => f.id === x.field) && teacher.LEVELS[x.level] && text(x.title) && text(x.description)
     && Array.isArray(x.prerequisites) && Array.isArray(x.outcomes) && Array.isArray(x.lessons) && x.lessons.length >= 4 && x.lessons.every((l) => text(l.title) && text(l.goal)));
-let catalog = await packed("/content/index.json"), pulledAt = 0;
+let catalog = await packed("./content/index.json"), pulledAt = 0;
 
 async function fromStore(path) { const r = await (await caches.open("content")).match(`/pulled/${path}`); return r ? r.json() : null; }
 async function pull(path, valid) {
@@ -97,7 +97,7 @@ async function readyLesson(c, n) {
   if (!isReady(c, n)) return null;
   const x = catalog.courses.find((k) => k.id === c.catalog_id);
   const path = `lessons/${x.id}/${n}.json`;
-  for (const get of [() => fromStore(path), () => packed(`/content/${path}`), () => pull(path, teacher.validLesson)]) {
+  for (const get of [() => fromStore(path), () => packed(`./content/${path}`), () => pull(path, teacher.validLesson)]) {
     try { const l = await get(); if (l && teacher.validLesson(l)) return l; } catch { /* try the next place */ }
   }
   return null;
@@ -343,7 +343,17 @@ function updates({ h, action }) {
   addEventListener("galn-update", draw);
   draw();
   return h("section", { class: "part" }, h("h2", {}, "עדכונים"),
-    h("p", { class: "soft" }, "האפליקציה בודקת לבד אם יש גרסה חדשה ותכנים חדשים. בפעם הראשונה אנדרואיד יבקש אישור שלכם, ומאנדרואיד 12 העדכונים הבאים מותקנים לבד כשיוצאים מהאפליקציה."), line, b);
+    h("p", { class: "soft" }, "האפליקציה בודקת לבד אם יש גרסה חדשה ותכנים חדשים. " + (phone.web ? "גרסה חדשה נכנסת לשימוש בפתיחה הבאה." : "בפעם הראשונה אנדרואיד יבקש אישור שלכם, ומאנדרואיד 12 העדכונים הבאים מותקנים לבד כשיוצאים מהאפליקציה.")), line, b);
+}
+
+// ---------- installing on a computer or an iPhone ----------
+
+function installing({ h }) {
+  const apple = /iPhone|iPad/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  const how = phone.standalone() ? h("p", { class: "soft" }, "GALN מותקנת במכשיר הזה.")
+    : phone.canInstall() ? h("button", { class: "btn main", onclick: () => phone.install() }, "התקנת GALN")
+      : h("p", { class: "soft" }, apple ? "ב-Safari לוחצים על כפתור השיתוף, ואז על ״הוספה למסך הבית״." : "ב-Edge או ב-Chrome פותחים את תפריט הדפדפן (שלוש הנקודות) ובוחרים להתקין את האתר כאפליקציה.");
+  return h("section", { class: "part" }, h("h2", {}, "התקנה"), how);
 }
 
 // ---------- settings page ----------
@@ -358,14 +368,14 @@ function settingsPage({ h, show, field, choices, action, errorLine, toast, confi
   form.addEventListener("submit", action(save, err, async () => {
     const f = new FormData(form), typed = f.get("key").trim(), first = !key;
     try { await teacher.checkKey(typed || key, f.get("model")); } catch (e) { err.textContent = problem(e); return; }
-    if (typed && !phone.setKey(typed)) { err.textContent = "הטלפון לא הצליח לשמור את המפתח. נסו שוב."; return; }
+    if (typed && !phone.setKey(typed)) { err.textContent = "המכשיר לא הצליח לשמור את המפתח. נסו שוב."; return; }
     localStorage.setItem("settings", JSON.stringify({ model: f.get("model"), research: f.get("research") === "on" }));
     loadSettings();
     toast("המורה מחובר");
     if (first) { location.hash = "#/"; return; }
     draw();
   }));
-  const forget = h("button", { class: "link danger" }, "מחיקת המפתח מהטלפון");
+  const forget = h("button", { class: "link danger" }, "מחיקת המפתח מהמכשיר");
   forget.onclick = action(forget, null, async () => {
     if (!(await confirmBox("למחוק את המפתח?", "השיעורים יישארו. כדי ללמוד נושא חדש יהיה צריך להזין מפתח שוב.", "מחיקת המפתח"))) return;
     phone.setKey(""); loadSettings(); draw(); toast("המפתח נמחק");
@@ -382,7 +392,7 @@ function settingsPage({ h, show, field, choices, action, errorLine, toast, confi
     let data;
     try { data = JSON.parse(phone.takeFile()); } catch { data = null; }
     if (data?.galn !== 1 || !TABLES.every((t) => Array.isArray(data[t]) && data[t].every((r) => typeof r?.id === "string"))) { toast("הקובץ הזה הוא לא גיבוי של GALN"); return; }
-    if (!(await confirmBox("לשחזר את הגיבוי?", `${data.sessions.length} שיעורים ו-${data.courses.length} קורסים יתווספו למה שיש בטלפון.`, "שחזור"))) return;
+    if (!(await confirmBox("לשחזר את הגיבוי?", `${data.sessions.length} שיעורים ו-${data.courses.length} קורסים יתווספו למה שיש במכשיר.`, "שחזור"))) return;
     await tx("readwrite", (s) => TABLES.forEach((t) => data[t].filter((r) => r.status !== "pending" && r.status !== "grading").forEach((r) => s(t).put(r))));
     toast("הגיבוי שוחזר");
   });
@@ -392,8 +402,8 @@ function settingsPage({ h, show, field, choices, action, errorLine, toast, confi
       h("p", {}, "מורה מחובר כותב שיעורים וקורסים על כל נושא, עונה על שאלות ובודק מבחנים. הוא עובד עם חשבון ה-AI שלך, ואת המפתח מזינים פעם אחת."),
       h("ol", { class: "steps" }, h("li", {}, "נכנסים ל-", h("a", { href: "https://platform.claude.com/settings/keys" }, "Claude Console"), " ופותחים חשבון."), h("li", {}, "טוענים יתרה קטנה ומגדירים תקרת הוצאה חודשית."), h("li", {}, "יוצרים מפתח (Create Key), מעתיקים ומדביקים כאן."))),
     form,
-    h("p", { class: "soft small go" }, "המפתח נשמר מוצפן בטלפון ונשלח רק ל-Anthropic. כל שיעור מחויב בחשבון שלך שם. מנוי של Claude לא כולל שימוש כזה."), key && forget, updates({ h, action }),
-    h("section", { class: "part" }, h("h2", {}, "גיבוי"), h("p", { class: "soft" }, "השיעורים שמורים רק בטלפון הזה, ונמחקים אם מסירים את האפליקציה. הגיבוי לא כולל את המפתח."), h("div", { class: "row" }, backup, restore))));
+    h("p", { class: "soft small go" }, "המפתח נשמר מוצפן במכשיר ונשלח רק ל-Anthropic. כל שיעור מחויב בחשבון שלך שם. מנוי של Claude לא כולל שימוש כזה."), key && forget, phone.web && installing({ h }), updates({ h, action }),
+    h("section", { class: "part" }, h("h2", {}, "גיבוי"), h("p", { class: "soft" }, "השיעורים שמורים רק במכשיר הזה, ונמחקים אם מסירים את האפליקציה" + (phone.web ? " או מוחקים את נתוני הדפדפן" : "") + ". הגיבוי לא כולל את המפתח."), h("div", { class: "row" }, backup, restore))));
 }
 
 // ---------- start ----------
@@ -412,7 +422,9 @@ window.galnLocal = {
   update: () => (updateState().state === "ready" ? updateState().version : null),
   installUpdate: () => phone.installUpdate(),
   api, stream, settings: settingsPage,
-  outdated: chrome < 111,
+  outdated: !phone.web && chrome < 111,
+  canInstall: () => !!phone.canInstall?.(),
+  install: () => phone.install(),
   share: (s) => phone.share(s.topic, `${s.topic}\n\n${plainText(s.content)}\n\nנכתב על ידי מורה AI באפליקציית GALN`),
   print: (title) => phone.print(title),
 };
