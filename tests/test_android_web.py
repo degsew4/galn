@@ -166,6 +166,8 @@ def test_catalog_works_without_a_key_and_grows_by_itself(page):
     pg = page
     pg.wait_for_selector("text=אפשר להתחיל מיד")
     base = pg.url.split("#")[0]
+    pg.goto(base + "#/")  # even an old link to the home page leads to the lessons
+    pg.wait_for_selector("text=אפשר להתחיל מיד")
     pg.goto(base + "#/catalog")
     pg.wait_for_selector("text=56 קורסים")
     pg.select_option("#level", "beginner")
@@ -175,14 +177,15 @@ def test_catalog_works_without_a_key_and_grows_by_itself(page):
     pg.click("text=התחלת הקורס")
     pg.click(".unit button.main")
     pg.wait_for_selector("text=שיטת ה-10%")
+    assert pg.locator("#ask").count() == 0 and pg.locator("nav >> text=שיעור חדש").count() == 0  # nothing here asks for a key
     assert pg.locator("math").count() > 5 and pg.locator("fieldset.q").count() == 5 and pg.sent == []
     pg.click("text=המשך בקורס")
-    pg.wait_for_selector("text=עוד לא נכתב")  # lesson 2 needs the teacher, and says so without a dead button
+    pg.wait_for_selector("text=עוד לא מוכן")  # lesson 2 needs the teacher, and says so without a dead button
     assert pg.locator(".unit button").count() == 0
     pg.goto(base + "#/catalog/math-university")
     pg.click("text=התחלת הקורס")
     pg.click(".unit button.main")
-    pg.wait_for_selector("#ask")
+    pg.wait_for_selector("text=אפיון האפסילון >> nth=0")
     letters = pg.evaluate("[...document.querySelectorAll('.prose math mi')].map((n) => n.textContent)")
     assert "ℝ" in letters and "ℚ" in letters and "R" not in letters  # blackboard letters, not plain ones
     assert pg.locator("h1").count() == 1 and pg.locator(".formula math, .formula-in math").count() == pg.locator(".formula, .formula-in").count()
@@ -198,7 +201,7 @@ def test_catalog_works_without_a_key_and_grows_by_itself(page):
     pg.remote = {"index.json": c, "lessons/math-beginner/2.json": ready}
     pg.slow = 1500
     pg.reload()
-    pg.wait_for_selector("text=עוד לא נכתב")  # drawn before GitHub answered
+    pg.wait_for_selector("text=עוד לא מוכן")  # drawn before GitHub answered
     pg.click(".unit button.main")  # and drawn again when the new lesson arrived
     pg.slow = 0
     pg.wait_for_selector("text=מה הופך הוראות לאלגוריתם")

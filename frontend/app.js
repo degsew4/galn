@@ -13,6 +13,8 @@ const KINDS = { learn: "שיעור", share: "סיכום לשיתוף", price: "�
 
 let me = null;
 let pricing = { payments: false, prices: {} };
+/** On a device with no teacher connected, everything that needs one is simply not shown. */
+const readOnly = () => local && !pricing.teacher_ready;
 let afterLogin = ""; // where to continue after signing in
 let draft = null; // a topic typed before signing in
 let view = 0; // changes on every navigation, so late answers do not draw over a newer page
@@ -213,7 +215,7 @@ function drawTop() {
   const link = (path, text) => h("a", { href: `#/${path}`, "aria-current": here === path ? "page" : null }, text);
   $("top").replaceChildren(...[h("div", { class: "bar" },
     h("a", { class: "logo", href: "#/", "aria-label": "GALN, לדף הבית" }, "GALN"),
-    me ? h("nav", { "aria-label": "ראשי" }, link("", "שיעור חדש"), link("catalog", "קטלוג"), link("library", "הלימודים שלי"), link("cards", "חזרה"),
+    me ? h("nav", { "aria-label": "ראשי" }, !readOnly() && link("", "שיעור חדש"), link("catalog", "קטלוג"), link("library", "הלימודים שלי"), link("cards", "חזרה"),
       local ? link("settings", "הגדרות") : link("account", "חשבון"), me.role === "admin" && link("admin", "ניהול")) : h("nav", { "aria-label": "ראשי" }, link("catalog", "קטלוג"), link("login", "כניסה"), link("register", "הרשמה")),
     me && pricing.payments && h("a", { class: "balance num", href: "#/credits" }, credits(me.balance))),
   local?.canInstall() && h("div", { class: "news" }, h("span", {}, "אפשר להתקין את GALN במכשיר הזה."), h("button", { class: "link", onclick: () => local.install() }, "התקנה")),
@@ -224,6 +226,7 @@ addEventListener("galn-update", () => drawTop());
 // ---------- new lesson ----------
 
 async function home(v) {
+  if (readOnly()) { history.replaceState(null, "", "#/catalog"); await route(); return; }
   if (local) pricing = await api("GET", "/pricing");
   const stats = me ? await api("GET", "/stats") : null;
   if (v !== view) return;
@@ -360,6 +363,7 @@ function tools(s) {
 }
 
 function questions(s) {
+  if (readOnly()) return null;
   const log = h("div", {});
   const add = (q, a) => {
     const el = h("div", { class: "prose", dir: "auto" });
@@ -478,7 +482,7 @@ async function catalog(v, id) {
     const ready = found.filter((x) => x.ready), all = !seen.field && !seen.level && !words.length;
     list.replaceChildren(...(all && ready.length ? [h("section", {}, h("h2", {}, "אפשר להתחיל מיד"), h("div", { class: "sheet flush go" }, h("ul", { class: "list" }, ready.map(item))))] : []), ...(found.length ? c.fields.map((f) => [f, found.filter((x) => x.field === f.id)]).filter(([, xs]) => xs.length).map(([f, xs]) => h("section", {}, h("h2", {}, f.name),
       h("div", { class: "sheet flush go" }, h("ul", { class: "list" }, xs.map(item)))))
-      : [h("div", { class: "sheet" }, "אין קורס כזה בקטלוג, אבל אפשר ללמוד כל נושא. ", h("a", { href: "#/", onclick: () => { draft = { topic: seen.q, level: seen.level || "beginner", action: "course" }; } }, "לבנות קורס חדש"))]));
+      : [h("div", { class: "sheet" }, readOnly() ? "אין קורס כזה בקטלוג. נסו מילה אחרת או תחום אחר." : ["אין קורס כזה בקטלוג, אבל אפשר ללמוד כל נושא. ", h("a", { href: "#/", onclick: () => { draft = { topic: seen.q, level: seen.level || "beginner", action: "course" }; } }, "לבנות קורס חדש")])]));
   };
   const select = (name, label, options) => h("div", {}, h("label", { for: name }, label), h("select", { id: name, onchange: (e) => { seen[name] = e.target.value; draw(); } },
     [["", "הכול"], ...options].map(([k, t]) => h("option", { value: k, selected: seen[name] === k }, t))));
@@ -531,7 +535,7 @@ async function course(v, id) {
   const units = c.lessons.map((l, i) => h("li", { class: "unit" }, l.status === "done" && h("span", { class: "pen mark", role: "img", "aria-label": "נלמד" }, "✓"),
     h("h3", { dir: "auto" }, `${i + 1}. `, l.session_id ? h("a", { href: `#/lesson/${l.session_id}` }, l.title) : l.title),
     h("p", { class: "soft", dir: "auto" }, l.goal, l.best_score != null && `. ${l.best_score}% במבחן`),
-    l.status === "pending" ? h("p", { class: "soft" }, "בכתיבה") : !l.status && !l.ready && !pricing.teacher_ready ? h("p", { class: "soft" }, "עוד לא נכתב.", local && [" ", h("a", { href: "#/settings" }, "מורה מחובר"), " יכתוב אותו מיד."]) : !l.status && (i + 1 === next ? write(i + 1, "btn main", "התחלת השיעור") : write(i + 1, "link", "דילוג לשיעור הזה"))));
+    l.status === "pending" ? h("p", { class: "soft" }, "בכתיבה") : !l.status && !l.ready && !pricing.teacher_ready ? h("p", { class: "soft" }, "עוד לא מוכן.") : !l.status && (i + 1 === next ? write(i + 1, "btn main", "התחלת השיעור") : write(i + 1, "link", "דילוג לשיעור הזה"))));
   const del = h("button", { class: "link danger" }, "מחיקת הקורס");
   del.onclick = action(del, err, async () => {
     if (!(await confirmBox("למחוק את הקורס?", "יימחקו כל השיעורים, המבחנים והכרטיסיות שלו. אי אפשר לשחזר.", "מחיקת הקורס"))) return;
@@ -763,6 +767,7 @@ function fail(e) {
 
 async function route() {
   const v = ++view, [, name = "", arg] = location.hash.split("/");
+  if (local) pricing = await api("GET", "/pricing");
   drawTop();
   if (!me && PRIVATE[name]) { go("login"); return; }
   if (me && (name === "login" || name === "register")) { if (!afterLogin) go(""); return; }
